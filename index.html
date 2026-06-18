@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản lý bóng đá Pro</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'DM Sans', sans-serif; }
+        .vh-full { min-height: calc(100 * min(var(--vh, 1vh), 1vh)); }
+        .glass { background: rgba(15,23,42,0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+        .btn-glow:hover { box-shadow: 0 0 20px rgba(34,197,94,0.4); }
+        @keyframes slideUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+        .animate-up { animation: slideUp 0.4s ease forwards; }
+        .player-row:hover { background: rgba(34,197,94,0.08); }
+        .transfer-badge { display: inline-block; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+        .transfer-paid { background: #f59e0b; color: #000; }
+        .transfer-free { background: #10b981; color: #fff; }
+        .transfer-loan { background: #3b82f6; color: #fff; }
+        .tab-btn { padding: 8px 16px; border-radius: 8px; cursor: pointer; transition: all 0.3s; }
+        .tab-btn.active { background: #22c55e; color: #000; font-weight: 600; }
+        .tab-btn.inactive { background: rgba(255,255,255,0.1); color: #94a3b8; }
+    </style>
+</head>
+<body class="vh-full w-full bg-slate-950 text-white overflow-x-hidden">
+    <header class="relative h-48 overflow-hidden bg-gradient-to-r from-blue-900 to-slate-900">
+        <div class="relative z-10 flex items-end h-full px-6 pb-4 max-w-7xl mx-auto">
+            <div>
+                <h1 class="font-black text-4xl tracking-tight">⚽ Football Manager Pro</h1>
+                <p id="season-display" class="text-green-400 text-sm mt-1">Mùa 2024/25</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 pb-12">
+        <!-- Màn hình chọn đội -->
+        <div id="team-select-screen" class="mt-6 animate-up">
+            <h2 class="text-xl font-bold mb-4">Chọn đội bóng của bạn</h2>
+            <div id="team-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
+        </div>
+
+        <!-- Màn hình trò chơi -->
+        <div id="game-screen" class="hidden mt-6 space-y-6">
+            <!-- Thanh thống kê -->
+            <div class="glass rounded-xl p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 animate-up">
+                <div><span class="text-xs text-slate-400">Đội bóng</span><p id="stat-team" class="font-bold text-lg truncate"></p></div>
+                <div><span class="text-xs text-slate-400">Ngân sách</span><p id="stat-budget" class="font-bold text-green-400">€0M</p></div>
+                <div><span class="text-xs text-slate-400">Điểm</span><p id="stat-points" class="font-bold text-lg">0</p></div>
+                <div><span class="text-xs text-slate-400">Thắng/Hòa/Thua</span><p id="stat-record" class="font-bold text-sm">0/0/0</p></div>
+                <div><span class="text-xs text-slate-400">Xếp hạng</span><p id="stat-rank" class="font-bold text-yellow-400">-</p></div>
+                <div><span class="text-xs text-slate-400">OVR Đội</span><p id="stat-ovr" class="font-bold text-blue-400">-</p></div>
+            </div>
+
+            <!-- Tabs điều hướng -->
+            <div class="glass rounded-xl p-3 flex gap-2 overflow-x-auto">
+                <button class="tab-btn active" onclick="switchTab('match')">Thi Đấu</button>
+                <button class="tab-btn inactive" onclick="switchTab('squad')">Đội</button>
+                <button class="tab-btn inactive" onclick="switchTab('transfers')">Chuyển Nhượng</button>
+                <button class="tab-btn inactive" onclick="switchTab('league')">Bảng Xếp Hạng</button>
+            </div>
+
+            <!-- TAB: Thi Đấu -->
+            <div id="tab-match" class="tab-content space-y-4">
+                <div class="glass rounded-xl p-5 animate-up">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-lg">Vòng đấu <span id="matchday-num">1/38</span></h3>
+                        <button onclick="toggleSeasonEnd()" class="text-sm px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 transition">📅 Kết thúc mùa</button>
+                    </div>
+                    <div id="match-result" class="text-center py-4 hidden">
+                        <p id="match-score" class="text-4xl font-black text-green-400"></p>
+                        <p id="match-detail" class="text-sm text-slate-400 mt-2"></p>
+                    </div>
+                    <button id="sim-btn" class="w-full py-3 rounded-lg font-bold text-black bg-green-500 hover:bg-green-400 btn-glow transition-all" onclick="simulateMatch()">⚽ SÂN BÓNG TRỊ ĐẤU</button>
+                </div>
+            </div>
+
+            <!-- TAB: Đội -->
+            <div id="tab-squad" class="tab-content hidden space-y-4">
+                <div class="glass rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="font-bold text-lg">Đội hình</h3>
+                            <p class="text-xs text-slate-400">OVR trung bình: <span id="squad-avg-ovr" class="text-green-400 font-bold">0</span></p>
+                        </div>
+                        <button class="text-sm px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 transition" onclick="openTransfer()">💰 Thị trường</button>
+                    </div>
+                    <div id="squad-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- TAB: Chuyển Nhượng -->
+            <div id="tab-transfers" class="tab-content hidden space-y-4">
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-bold text-lg mb-4">Lịch sử Chuyển Nhượng</h3>
+                    <div id="transfer-history" class="space-y-2 max-h-96 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- TAB: Bảng Xếp Hạng -->
+            <div id="tab-league" class="tab-content hidden space-y-4">
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-bold text-lg mb-4">Bảng Xếp Hạng Ngoại Hạng Anh</h3>
+                    <div id="league-table" class="text-sm overflow-x-auto"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Transfer Modal -->
+    <div id="transfer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:rgba(0,0,0,0.8)">
+        <div class="glass rounded-2xl p-6 w-full max-w-2xl max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-bold text-xl">💼 Thị Trường Chuyển Nhượng</h3>
+                <button onclick="closeTransfer()" class="text-slate-400 hover:text-white"><i data-lucide="x" style="width:24px;height:24px"></i></button>
+            </div>
+
+            <!-- Tabs trong Modal -->
+            <div class="flex gap-2 mb-4 border-b border-slate-700 pb-2">
+                <button class="transfer-tab-btn active text-sm" onclick="switchTransferTab('available')">Cầu thủ Khả dụng</button>
+                <button class="transfer-tab-btn text-sm" onclick="switchTransferTab('loan')">Cho Mượn</button>
+            </div>
+
+            <div id="transfer-list" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- Player Detail Modal -->
+    <div id="player-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:rgba(0,0,0,0.8)">
+        <div class="glass rounded-2xl p-6 w-full max-w-md max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="player-modal-name" class="font-bold text-xl"></h3>
+                <button onclick="closePlayerModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" style="width:24px;height:24px"></i></button>
+            </div>
+            <div id="player-modal-content"></div>
+        </div>
+    </div>
+
+    <script>
+        // ============ DỮ LIỆU 20 ĐỘI THỰC TẾ ============
+        const TEAMS_DATA = {
+            "Manchester City": { 
+                ovr: 94, league: "Premier League", cầu thủ: ["Haaland", "De Bruyne", "Rodri", "Foden", "Grealish", "Stones", "Walker", "Bernardo Silva", "Doku", "Ederson", "Akanji"],
+                rank: 1
+            },
+            "Arsenal": { 
+                ovr: 91, league: "Premier League", cầu thủ: ["Saka", "Ødegaard", "Rice", "Saliba", "Havertz", "Raya", "Gabriel", "Timber", "Trossard", "Martinelli", "White"],
+                rank: 2
+            },
+            "Liverpool": { 
+                ovr: 89, league: "Premier League", cầu thủ: ["Salah", "Van Dijk", "Alexander-Arnold", "Szoboszlai", "Mac Allister", "Gakpo", "Díaz", "Alisson", "Konaté", "Núñez", "Robertson"],
+                rank: 3
+            },
+            "Manchester United": { 
+                ovr: 87, league: "Premier League", cầu thủ: ["Bruno Fernandes", "Rashford", "Antony", "Mount", "Casemiro", "Shaw", "Dalot", "De Ligt", "Lisandro", "Onana", "Eriksen"],
+                rank: 4
+            },
+            "Chelsea": { 
+                ovr: 86, league: "Premier League", cầu thủ: ["Palmer", "Madueke", "Lavia", "James", "Chilwell", "Enzo", "Caicedo", "Guéhi", "Thiago Silva", "Sanchez", "Mudryk"],
+                rank: 5
+            },
+            "Tottenham": { 
+                ovr: 85, league: "Premier League", cầu thủ: ["Kane", "Son", "Maddison", "Sarr", "Poro", "Van de Ven", "Romero", "Vicário", "Tanganga", "Dier", "Richarlison"],
+                rank: 6
+            },
+            "Real Madrid": { 
+                ovr: 92, league: "La Liga", cầu thủ: ["Vinícius Jr", "Bellingham", "Mbappé", "Rodrygo", "Modric", "Valverde", "Rüdiger", "Courtois", "Camavinga", "Tchouaméni", "Carvajal"],
+                rank: 7
+            },
+            "Barcelona": { 
+                ovr: 88, league: "La Liga", cầu thủ: ["Yamal", "Pedri", "Raphinha", "Lewandowski", "Gavi", "Araujo", "Ter Stegen", "De Jong", "Balde", "Cubarsí", "Fermín"],
+                rank: 8
+            },
+            "Bayern Munich": { 
+                ovr: 90, league: "Bundesliga", cầu thủ: ["Musiala", "Kane", "Sané", "Kimmich", "Müller", "Davies", "Neuer", "Upamecano", "Goretzka", "Gnabry", "Kim"],
+                rank: 9
+            },
+            "Borussia Dortmund": { 
+                ovr: 82, league: "Bundesliga", cầu thủ: ["Hummels", "Reus", "Akanji", "Witsel", "Reyna", "Knauff", "Özcan", "Couto", "Bruma", "Kobel", "Füllkrug"],
+                rank: 10
+            },
+            "PSG": { 
+                ovr: 87, league: "Ligue 1", cầu thủ: ["Dembélé", "Asensio", "Hakimi", "Marquinhos", "Vitinha", "Zaïre-Emery", "Donnarumma", "Kolo Muani", "Ugarte", "Skriniar", "Barcola"],
+                rank: 11
+            },
+            "Olympique Marseille": { 
+                ovr: 80, league: "Ligue 1", cầu thủ: ["Sarr", "Alexis Sánchez", "Greenwood", "Kondogbia", "Guendouzi", "De Ligt", "Blanco", "Payet", "Milik", "Lirola", "López"],
+                rank: 12
+            },
+            "Inter Milan": { 
+                ovr: 88, league: "Serie A", cầu thủ: ["Lautaro", "Barella", "Çalhanoğlu", "Thuram", "Bastoni", "Dimarco", "Sommer", "Mkhitaryan", "Dumfries", "Pavard", "Darmian"],
+                rank: 13
+            },
+            "AC Milan": { 
+                ovr: 86, league: "Serie A", cầu thủ: ["Leão", "Reijnders", "Theo Hernández", "Pulisic", "Tomori", "Kalulu", "Díaz", "Maignan", "Saelemaekers", "Gabbia", "Krunic"],
+                rank: 14
+            },
+            "Juventus": { 
+                ovr: 84, league: "Serie A", cầu thủ: ["Vlahovic", "Federico Chiesa", "Rabiot", "Locatelli", "McKennie", "Bremer", "Bonucci", "Perin", "De Sciglio", "Danilo", "Cuadrado"],
+                rank: 15
+            },
+            "Napoli": { 
+                ovr: 81, league: "Serie A", cầu thủ: ["Kvaradona", "Osimhen", "Lozano", "Elmas", "Lobotka", "Zielinski", "Juan Jesus", "Rrahmani", "Meret", "Anguissa", "Mario Rui"],
+                rank: 16
+            },
+            "Atletico Madrid": { 
+                ovr: 83, league: "La Liga", cầu thủ: ["Griezmann", "Morata", "De Paul", "Koke", "Lemar", "Aguirregaray", "Hermoso", "Savic", "Oblak", "Llorente", "Vrsaljko"],
+                rank: 17
+            },
+            "Sevilla": { 
+                ovr: 79, league: "La Liga", cầu thủ: ["Gómez", "Rakitic", "Montiel", "Djenepo", "Gudelj", "Nianzou", "Acuña", "Bono", "Öztürk", "Soumaré", "Sow"],
+                rank: 18
+            },
+            "Brighton": { 
+                ovr: 80, league: "Premier League", cầu thủ: ["Tadic", "Buonanotte", "Ferguson", "Caicedo", "Bisuma", "Pervis", "Dunk", "Veltman", "Steele", "Estupiñán", "Burn"],
+                rank: 19
+            },
+            "Aston Villa": { 
+                ovr: 78, league: "Premier League", cầu thủ: ["Watkins", "Rogers", "Ramsey", "Luiz", "McGinn", "Douglas Luiz", "Konsa", "Mings", "Martínez", "Cash", "Moreno"],
+                rank: 20
+            }
+        };
+
+        // ============ DỮ LIỆU CẦU THỦ CHI TIẾT ============
+        const PLAYERS_FULL = {
+            "Haaland": { height: 195, weight: 88, age: 24, position: "ST", ovr: 94, pace: 94, shooting: 93, passing: 80, dribble: 92, defense: 42, physical: 94, salary: 15, value: 180 },
+            "De Bruyne": { height: 181, weight: 76, age: 33, position: "CM", ovr: 92, pace: 82, shooting: 90, passing: 93, dribble: 92, defense: 61, physical: 78, salary: 12, value: 120 },
+            "Rodri": { height: 189, weight: 82, age: 28, position: "CM", ovr: 93, pace: 75, shooting: 75, passing: 92, dribble: 89, defense: 88, physical: 88, salary: 10, value: 130 },
+            "Foden": { height: 180, weight: 73, age: 24, position: "LW", ovr: 91, pace: 89, shooting: 88, passing: 85, dribble: 94, defense: 45, physical: 76, salary: 8, value: 120 },
+            "Grealish": { height: 180, weight: 76, age: 28, position: "LW", ovr: 87, pace: 86, shooting: 81, passing: 83, dribble: 92, defense: 38, physical: 82, salary: 9, value: 90 },
+            "Stones": { height: 183, weight: 79, age: 30, position: "CB", ovr: 86, pace: 77, shooting: 48, passing: 84, dribble: 80, defense: 88, physical: 84, salary: 6, value: 50 },
+            "Walker": { height: 188, weight: 85, age: 34, position: "RB", ovr: 83, pace: 88, shooting: 48, passing: 72, dribble: 75, defense: 87, physical: 86, salary: 5, value: 25 },
+            "Bernardo Silva": { height: 173, weight: 64, age: 29, position: "CM", ovr: 86, pace: 82, shooting: 83, passing: 87, dribble: 90, defense: 79, physical: 72, salary: 7, value: 70 },
+            "Doku": { height: 180, weight: 75, age: 22, position: "RW", ovr: 85, pace: 92, shooting: 82, passing: 79, dribble: 91, defense: 42, physical: 78, salary: 6, value: 80 },
+            "Ederson": { height: 188, weight: 82, age: 32, position: "GK", ovr: 86, pace: 47, shooting: 44, passing: 91, dribble: 56, defense: 47, physical: 81, salary: 5, value: 35 },
+            "Akanji": { height: 189, weight: 87, age: 29, position: "CB", ovr: 85, pace: 75, shooting: 44, passing: 73, dribble: 69, defense: 86, physical: 87, salary: 6, value: 50 },
+            "Saka": { height: 178, weight: 75, age: 23, position: "RW", ovr: 89, pace: 89, shooting: 84, passing: 81, dribble: 91, defense: 75, physical: 78, salary: 7, value: 100 },
+            "Ødegaard": { height: 180, weight: 68, age: 25, position: "CM", ovr: 89, pace: 79, shooting: 85, passing: 90, dribble: 89, defense: 77, physical: 70, salary: 8, value: 110 },
+            "Rice": { height: 188, weight: 84, age: 25, position: "CM", ovr: 87, pace: 79, shooting: 72, passing: 82, dribble: 76, defense: 84, physical: 85, salary: 8, value: 105 },
+            "Salah": { height: 175, weight: 78, age: 32, position: "RW", ovr: 89, pace: 88, shooting: 91, passing: 80, dribble: 90, defense: 45, physical: 80, salary: 12, value: 110 },
+            "Van Dijk": { height: 193, weight: 92, age: 33, position: "CB", ovr: 89, pace: 76, shooting: 44, passing: 83, dribble: 72, defense: 92, physical: 90, salary: 9, value: 80 },
+            "Vinícius Jr": { height: 180, weight: 73, age: 24, position: "LW", ovr: 91, pace: 95, shooting: 86, passing: 77, dribble: 94, defense: 43, physical: 80, salary: 11, value: 150 },
+            "Bellingham": { height: 186, weight: 84, age: 21, position: "CM", ovr: 89, pace: 87, shooting: 82, passing: 83, dribble: 87, defense: 80, physical: 86, salary: 7, value: 140 },
+            "Mbappé": { height: 178, weight: 73, age: 25, position: "ST", ovr: 92, pace: 97, shooting: 92, passing: 81, dribble: 95, defense: 38, physical: 82, salary: 14, value: 170 },
+            "Yamal": { height: 181, weight: 75, age: 17, position: "RW", ovr: 80, pace: 89, shooting: 78, passing: 82, dribble: 91, defense: 48, physical: 72, salary: 2, value: 85 },
+            "Pedri": { height: 174, weight: 60, age: 21, position: "CM", ovr: 86, pace: 80, shooting: 79, passing: 91, dribble: 92, defense: 76, physical: 63, salary: 4, value: 100 },
+            "Lewandowski": { height: 184, weight: 81, age: 36, position: "ST", ovr: 88, pace: 74, shooting: 94, passing: 79, dribble: 87, defense: 38, physical: 87, salary: 10, value: 60 },
+            "Musiala": { height: 183, weight: 75, age: 21, position: "LW", ovr: 89, pace: 91, shooting: 86, passing: 84, dribble: 94, defense: 51, physical: 79, salary: 6, value: 130 },
+            "Kane": { height: 188, weight: 89, age: 31, position: "ST", ovr: 89, pace: 75, shooting: 92, passing: 84, dribble: 83, defense: 48, physical: 88, salary: 11, value: 90 },
+            "Palmer": { height: 183, weight: 78, age: 22, position: "RW", ovr: 85, pace: 84, shooting: 84, passing: 85, dribble: 89, defense: 52, physical: 75, salary: 5, value: 95 },
+            "Bruno Fernandes": { height: 179, weight: 68, age: 29, position: "CM", ovr: 88, pace: 84, shooting: 85, passing: 92, dribble: 87, defense: 75, physical: 76, salary: 10, value: 85 },
+            "Rashford": { height: 183, weight: 79, age: 26, position: "LW", ovr: 86, pace: 96, shooting: 85, passing: 77, dribble: 89, defense: 42, physical: 84, salary: 8, value: 95 },
+            "Lautaro Martinez": { height: 179, weight: 76, age: 27, position: "ST", ovr: 88, pace: 89, shooting: 88, passing: 80, dribble: 86, defense: 48, physical: 85, salary: 9, value: 110 },
+            "Osimhen": { height: 186, weight: 81, age: 25, position: "ST", ovr: 87, pace: 92, shooting: 88, passing: 75, dribble: 85, defense: 42, physical: 89, salary: 8, value: 100 },
+        };
+
+        // ============ THỰC TẾ CHUYỂN NHƯỢNG ============
+        const TRANSFER_MARKET = [
+            { name: "Osimhen", ovr: 87, age: 25, position: "ST", price: 75, type: "paid", from: "Napoli" },
+            { name: "Enzo Fernández", ovr: 86, age: 23, position: "CM", price: 45, type: "paid", from: "Benfica" },
+            { name: "Kvaratskhelia", ovr: 84, age: 23, position: "LW", price: 55, type: "free", from: "Napoli" },
+            { name: "Jude Bellingham", ovr: 89, age: 21, position: "CM", price: 85, type: "paid", from: "Dortmund" },
+            { name: "Bukayo Saka", ovr: 89, age: 23, position: "RW", price: 90, type: "paid", from: "Arsenal" },
+            { name: "Vinícius Jr", ovr: 91, age: 24, position: "LW", price: 120, type: "paid", from: "Real Madrid" },
+            { name: "Sergio Reguilón", ovr: 79, age: 27, position: "LB", price: 15, type: "loan", from: "Tottenham" },
+            { name: "Michu", ovr: 75, age: 28, position: "ST", price: 0, type: "free", from: "Wanda" },
+            { name: "Ousmane Dembélé", ovr: 86, age: 27, position: "RW", price: 65, type: "paid", from: "Barcelona" },
+            { name: "Jao Félix", ovr: 85, age: 24, position: "LW", price: 50, type: "loan", from: "Atlético Madrid" },
+            { name: "Gakpo", ovr: 84, age: 25, position: "LW", price: 40, type: "paid", from: "PSV" },
+            { name: "Rúben Dias", ovr: 84, age: 26, position: "CB", price: 50, type: "paid", from: "Benfica" },
+            { name: "Florian Wirtz", ovr: 87, age: 21, position: "LW", price: 95, type: "paid", from: "Bayer Leverkusen" },
+            { name: "Álex Sandro", ovr: 78, age: 33, position: "LB", price: 10, type: "free", from: "Juventus" },
+            { name: "Sergiño Dest", ovr: 80, age: 23, position: "LW", price: 25, type: "loan", from: "Barcelona" },
+            { name: "Jadon Sancho", ovr: 84, age: 24, position: "RW", price: 40, type: "paid", from: "Manchester United" },
+            { name: "Antony", ovr: 82, age: 23, position: "RW", price: 35, type: "paid", from: "Manchester United" },
+            { name: "Alexis Sánchez", ovr: 78, age: 35, position: "ST", price: 5, type: "free", from: "Inter Milan" },
+            { name: "Sergio Reguilón", ovr: 79, age: 27, position: "LB", price: 12, type: "loan", from: "Tottenham" },
+            { name: "Theo Hernández", ovr: 85, age: 26, position: "LB", price: 70, type: "paid", from: "AC Milan" }
+        ];
+
+        // ============ STATE & GLOBALS ============
+        let gameState = null;
+        let allRecords = [];
+        let currentSeason = 1;
+        let transferHistory = [];
+        let selectedTeamName = null;
+
+        // ============ GAME LOGIC ============
+        function getPlayerData(name) {
+            return PLAYERS_FULL[name] || { 
+                height: 180 + Math.random() * 20, 
+                weight: 70 + Math.random() * 20, 
+                age: 24, 
+                position: "CM", 
+                ovr: 75 + Math.random() * 10,
+                salary: 3 + Math.random() * 7,
+                value: 40 + Math.random() * 60
+            };
+        }
+
+        function calculateTeamOVR(players) {
+            if (players.length === 0) return 0;
+            let total = 0;
+            players.forEach(p => {
+                const data = getPlayerData(p);
+                total += data.ovr;
+            });
+            return Math.round(total / players.length);
+        }
+
+        async function initApp() {
+            lucide.createIcons();
+            renderTeamGrid();
+        }
+
+        function renderTeamGrid() {
+            const grid = document.getElementById('team-grid');
+            grid.innerHTML = '';
+            const sorted = Object.entries(TEAMS_DATA).sort((a, b) => a[1].rank - b[1].rank);
+            sorted.forEach(([name, data]) => {
+                const btn = document.createElement('button');
+                btn.className = 'glass rounded-lg p-3 text-center hover:border-green-500 transition text-sm font-medium';
+                btn.innerHTML = `<div>${name}</div><div class="text-xs text-slate-400 mt-1">OVR: ${data.ovr}</div>`;
+                btn.onclick = () => selectTeam(name);
+                grid.appendChild(btn);
+            });
+        }
+
+        async function selectTeam(name) {
+            selectedTeamName = name;
+            const team = TEAMS_DATA[name];
+            gameState = {
+                teamName: name,
+                players: [...team.cầu thủ],
+                ovr: team.ovr,
+                points: 0,
+                wins: 0,
+                draws: 0,
+                losses: 0,
+                budget: 150,
+                matchDay: 0,
+                season: currentSeason,
+                league: team.league,
+                rank: team.rank
+            };
+
+            document.getElementById('team-select-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            updateStatsUI();
+            renderSquad();
+            renderLeague();
+        }
+
+        function updateStatsUI() {
+            document.getElementById('stat-team').textContent = gameState.teamName;
+            document.getElementById('stat-budget').textContent = `€${gameState.budget}M`;
+            document.getElementById('stat-points').textContent = gameState.points;
+            document.getElementById('stat-record').textContent = `${gameState.wins}/${gameState.draws}/${gameState.losses}`;
+            document.getElementById('stat-ovr').textContent = calculateTeamOVR(gameState.players);
+            document.getElementById('matchday-num').textContent = `${gameState.matchDay + 1}/38`;
+            
+            const allTeams = Object.values(TEAMS_DATA);
+            let rank = 1;
+            allTeams.forEach((t, i) => {
+                if (t.rank < TEAMS_DATA[gameState.teamName].rank) rank++;
+            });
+            document.getElementById('stat-rank').textContent = `#${rank}`;
+            document.getElementById('season-display').textContent = `Mùa ${2024 + currentSeason - 1}/${2024 + currentSeason}`;
+        }
+
+        function renderSquad() {
+            const list = document.getElementById('squad-list');
+            list.innerHTML = '';
+            const ovr = calculateTeamOVR(gameState.players);
+            document.getElementById('squad-avg-ovr').textContent = ovr;
+
+            gameState.players.forEach((p, i) => {
+                const data = getPlayerData(p);
+                const div = document.createElement('div');
+                div.className = 'player-row flex justify-between items-center px-3 py-2 rounded text-sm bg-slate-900 hover:bg-slate-800 cursor-pointer';
+                div.innerHTML = `
+                    <div onclick="showPlayerDetail('${p}')">
+                        <span class="font-medium">${p}</span>
+                        <span class="text-xs text-slate-400 ml-2">OVR ${data.ovr} | ${data.position}</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button class="text-yellow-400 text-xs hover:text-yellow-300" onclick="event.stopPropagation(); sellPlayer(${i})">💰</button>
+                        <button class="text-blue-400 text-xs hover:text-blue-300" onclick="event.stopPropagation(); loanOutPlayer(${i})">📤</button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function showPlayerDetail(name) {
+            const data = getPlayerData(name);
+            const modal = document.getElementById('player-modal');
+            document.getElementById('player-modal-name').textContent = name;
+            document.getElementById('player-modal-content').innerHTML = `
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between"><span>Tuổi:</span><span class="font-bold">${data.age}</span></div>
+                    <div class="flex justify-between"><span>Chiều cao:</span><span class="font-bold">${Math.round(data.height)}cm</span></div>
+                    <div class="flex justify-between"><span>Cân nặng:</span><span class="font-bold">${Math.round(data.weight)}kg</span></div>
+                    <div class="flex justify-between"><span>Vị trí:</span><span class="font-bold">${data.position}</span></div>
+                    <div class="flex justify-between"><span>OVR:</span><span class="font-bold text-green-400">${data.ovr}</span></div>
+                    <hr class="border-slate-700 my-2">
+                    <div class="flex justify-between"><span>Tốc độ:</span><span class="font-bold">${data.pace}</span></div>
+                    <div class="flex justify-between"><span>Sút:</span><span class="font-bold">${data.shooting}</span></div>
+                    <div class="flex justify-between"><span>Đá phạt:</span><span class="font-bold">${data.passing}</span></div>
+                    <div class="flex justify-between"><span>Đốt:</span><span class="font-bold">${data.dribble}</span></div>
+                    <div class="flex justify-between"><span>Phòng thủ:</span><span class="font-bold">${data.defense}</span></div>
+                    <div class="flex justify-between"><span>Thể lực:</span><span class="font-bold">${data.physical}</span></div>
+                    <hr class="border-slate-700 my-2">
+                    <div class="flex justify-between"><span>Lương:</span><span class="font-bold text-yellow-400">€${data.salary}M/năm</span></div>
+                    <div class="flex justify-between"><span>Giá trị:</span><span class="font-bold text-blue-400">€${data.value}M</span></div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+        }
+
+        function closePlayerModal() {
+            document.getElementById('player-modal').classList.add('hidden');
+        }
+
+        async function sellPlayer(idx) {
+            const player = gameState.players[idx];
+            const data = getPlayerData(player);
+            const price = Math.round(data.value * (0.6 + Math.random() * 0.3));
+            gameState.players.splice(idx, 1);
+            gameState.budget += price;
+            transferHistory.push({
+                type: 'sale',
+                player: player,
+                team: 'Khác',
+                price: price,
+                date: `Vòng ${gameState.matchDay}`
+            });
+            renderSquad();
+            updateStatsUI();
+        }
+
+        async function loanOutPlayer(idx) {
+            const player = gameState.players[idx];
+            const data = getPlayerData(player);
+            const loanFee = Math.round(data.salary * 0.5);
+            gameState.budget += loanFee;
+            transferHistory.push({
+                type: 'loan_out',
+                player: player,
+                price: loanFee,
+                date: `Vòng ${gameState.matchDay}`
+            });
+            alert(`${player} được cho mượn với phí €${loanFee}M`);
+        }
+
+        async function simulateMatch() {
+            if (gameState.matchDay >= 38) {
+                alert('Kết thúc mùa giải! Nhấn "Kết thúc mùa" để bắt đầu mùa mới.');
+                return;
+            }
+
+            const opponents = Object.keys(TEAMS_DATA).filter(t => t !== gameState.teamName);
+            const opp = opponents[Math.floor(Math.random() * opponents.length)];
+            const oppData = TEAMS_DATA[opp];
+            
+            const myTeamOVR = calculateTeamOVR(gameState.players);
+            const diff = myTeamOVR - oppData.ovr;
+            const rand = Math.random() * 100;
+
+            let myGoals, oppGoals, outcome;
+            
+            if (rand < 35 + diff * 1.5) {
+                myGoals = Math.floor(Math.random() * 3) + 1;
+                oppGoals = Math.floor(Math.random() * myGoals);
+                outcome = 'win';
+            } else if (rand < 65 + diff * 0.8) {
+                myGoals = Math.floor(Math.random() * 2) + 1;
+                oppGoals = myGoals;
+                outcome = 'draw';
+            } else {
+                oppGoals = Math.floor(Math.random() * 3) + 1;
+                myGoals = Math.floor(Math.random() * oppGoals);
+                outcome = 'lose';
+            }
+
+            if (outcome === 'win') {
+                gameState.wins++;
+                gameState.points += 3;
+            } else if (outcome === 'draw') {
+                gameState.draws++;
+                gameState.points += 1;
+            } else {
+                gameState.losses++;
+            }
+
+            gameState.matchDay++;
+
+            document.getElementById('match-result').classList.remove('hidden');
+            document.getElementById('match-score').textContent = `${gameState.teamName} ${myGoals} - ${oppGoals} ${opp}`;
+            document.getElementById('match-detail').textContent = 
+                outcome === 'win' ? '🎉 Chiến thắng!' : 
+                outcome === 'draw' ? '🤝 Hòa' : '😞 Thua';
+
+            setTimeout(() => {
+                updateStatsUI();
+                renderLeague();
+            }, 1500);
+        }
+
+        function renderLeague() {
+            const table = document.getElementById('league-table');
+            const teamsArray = Object.entries(TEAMS_DATA).map(([name, data]) => ({
+                name,
+                ...data,
+                points: name === gameState.teamName ? gameState.points : Math.floor(Math.random() * 80),
+                wins: name === gameState.teamName ? gameState.wins : Math.floor(Math.random() * 25),
+                draws: name === gameState.teamName ? gameState.draws : Math.floor(Math.random() * 15),
+                losses: name === gameState.teamName ? gameState.losses : Math.floor(Math.random() * 20)
+            }));
+
+            const sorted = teamsArray.sort((a, b) => {
+                if (b.points !== a.points) return b.points - a.points;
+                return (b.wins - a.wins);
+            });
+
+            let html = `<table class="w-full text-sm">
+                <thead class="border-b border-slate-700">
+                    <tr class="text-left text-slate-400">
+                        <th class="py-2 px-2">#</th>
+                        <th class="py-2 px-2">Đội</th>
+                        <th class="py-2 px-2">ĐT</th>
+                        <th class="py-2 px-2">T</th>
+                        <th class="py-2 px-2">H</th>
+                        <th class="py-2 px-2">Th</th>
+                        <th class="py-2 px-2">Điểm</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+            sorted.forEach((r, i) => {
+                const highlight = r.name === gameState.teamName ? 'bg-green-900 text-green-200' : 'hover:bg-slate-800';
+                html += `<tr class="${highlight} border-b border-slate-800">
+                    <td class="py-2 px-2 font-bold">${i + 1}</td>
+                    <td class="py-2 px-2">${r.name}</td>
+                    <td class="py-2 px-2">${r.wins + r.draws + r.losses}</td>
+                    <td class="py-2 px-2 text-green-400">${r.wins}</td>
+                    <td class="py-2 px-2 text-yellow-400">${r.draws}</td>
+                    <td class="py-2 px-2 text-red-400">${r.losses}</td>
+                    <td class="py-2 px-2 font-bold text-blue-400">${r.points}</td>
+                </tr>`;
+            });
+
+            html += '</tbody></table>';
+            table.innerHTML = html;
+        }
+
+        function openTransfer() {
+            document.getElementById('transfer-modal').classList.remove('hidden');
+            renderTransferList();
+        }
+
+        function closeTransfer() {
+            document.getElementById('transfer-modal').classList.add('hidden');
+        }
+
+        function renderTransferList() {
+            const list = document.getElementById('transfer-list');
+            list.innerHTML = '';
+
+            TRANSFER_MARKET.forEach((p, i) => {
+                const canAfford = gameState.budget >= p.price;
+                const div = document.createElement('div');
+                div.className = `glass rounded-lg p-4 ${!canAfford ? 'opacity-50' : ''}`;
+                
+                const badge = `<span class="transfer-badge ${p.type === 'paid' ? 'transfer-paid' : p.type === 'free' ? 'transfer-free' : 'transfer-loan'}">
+                    ${p.type === 'paid' ? '💵 Trả phí' : p.type === 'free' ? '✨ Tự do' : '📤 Cho mượn'}
+                </span>`;
+
+                div.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div onclick="showPlayerDetail('${p.name}')" class="cursor-pointer flex-1">
+                            <div class="font-bold">${p.name} ${badge}</div>
+                            <div class="text-xs text-slate-400 mt-1">OVR ${p.ovr} | ${p.position} | Age ${p.age}</div>
+                            <div class="text-xs text-slate-400">Từ: ${p.from}</div>
+                        </div>
+                        <button ${!canAfford ? 'disabled' : ''} class="text-xs font-bold px-3 py-1 rounded ${canAfford ? 'bg-green-600 hover:bg-green-500' : 'bg-red-600'} transition" onclick="buyPlayer(${i})">
+                            €${p.price}M
+                        </button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        async function buyPlayer(idx) {
+            const p = TRANSFER_MARKET[idx];
+            if (gameState.budget < p.price) {
+                alert('Ngân sách không đủ!');
+                return;
+            }
+
+            gameState.budget -= p.price;
+            gameState.players.push(p.name);
+
+            transferHistory.push({
+                type: p.type,
+                player: p.name,
+                from: p.from,
+                price: p.price,
+                date: `Vòng ${gameState.matchDay}`
+            });
+
+            renderSquad();
+            updateStatsUI();
+            closeTransfer();
+        }
+
+        function renderTransferHistory() {
+            const hist = document.getElementById('transfer-history');
+            hist.innerHTML = '';
+            
+            if (transferHistory.length === 0) {
+                hist.innerHTML = '<p class="text-slate-400 text-center py-4">Chưa có chuyển nhượng</p>';
+                return;
+            }
+
+            transferHistory.slice().reverse().forEach(t => {
+                const div = document.createElement('div');
+                div.className = 'glass rounded-lg p-3 text-sm';
+                const typeLabel = t.type === 'sale' ? '❌ Bán' : t.type === 'loan_out' ? '📤 Cho mượn' : t.type === 'paid' ? '💵 Mua' : t.type === 'free' ? '✨ Tự do' : '📤 Mượn';
+                div.innerHTML = `<div class="flex justify-between items-center">
+                    <div>
+                        <span class="font-bold">${typeLabel}</span>: ${t.player} ${t.from ? `(${t.from})` : ''}
+                        <div class="text-xs text-slate-400 mt-1">${t.date}</div>
+                    </div>
+                    <div class="font-bold text-green-400">€${t.price}M</div>
+                </div>`;
+                hist.appendChild(div);
+            });
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => {
+                el.classList.remove('active');
+                el.classList.add('inactive');
+            });
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            event.target.classList.remove('inactive');
+            event.target.classList.add('active');
+
+            if (tab === 'transfers') {
+                renderTransferHistory();
+            } else if (tab === 'league') {
+                renderLeague();
+            }
+        }
+
+        function toggleSeasonEnd() {
+            if (gameState.matchDay < 38) {
+                alert(`Còn ${38 - gameState.matchDay} vòng. Tiếp tục thi đấu!`);
+                return;
+            }
+
+            if (confirm('Kết thúc mùa giải này và bắt đầu mùa mới?')) {
+                endSeason();
+            }
+        }
+
+        function endSeason() {
+            currentSeason++;
+            gameState.points = 0;
+            gameState.wins = 0;
+            gameState.draws = 0;
+            gameState.losses = 0;
+            gameState.matchDay = 0;
+            gameState.budget += 50; // Thưởng cuối mùa
+            transferHistory = [];
+
+            // Lão hóa cầu thủ
+            gameState.players = gameState.players.filter(p => {
+                const data = getPlayerData(p);
+                return data.age < 35;
+            });
+
+            // Thêm cầu thủ trẻ thay thế
+            while (gameState.players.length < 11) {
+                const youngPlayers = ["Rowe", "Baleba", "Todibo", "Akturkoglu", "Al-Janahi", "Azeez", "Solanke"];
+                gameState.players.push(youngPlayers[Math.floor(Math.random() * youngPlayers.length)]);
+            }
+
+            alert(`✅ Mùa ${2024 + currentSeason - 1}/${2024 + currentSeason} bắt đầu!\n📊 Bạn xếp hạng: Tính toán...`);
+            updateStatsUI();
+            renderSquad();
+            document.getElementById('match-result').classList.add('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
